@@ -1,5 +1,5 @@
 {
-  "name": "dsh-plugin-session-cleanup",
+  "name": "dsh-plugin-session-del",
   "version": "1.0.0",
   "description": "Delete archived DeepSeek Harness Sessions and stale scratch files, through a restorable trash.",
   "keywords": [
@@ -14,11 +14,11 @@
   "author": "flairamos",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/flairamos/dsh-session-cleanup.git"
+    "url": "git+https://github.com/flairamos/dsh-session-del.git"
   },
-  "homepage": "https://github.com/flairamos/dsh-session-cleanup#readme",
+  "homepage": "https://github.com/flairamos/dsh-session-del#readme",
   "bugs": {
-    "url": "https://github.com/flairamos/dsh-session-cleanup/issues"
+    "url": "https://github.com/flairamos/dsh-session-del/issues"
   },
   "type": "module",
   "exports": {

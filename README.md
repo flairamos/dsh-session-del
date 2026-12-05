@@ -5,7 +5,7 @@
 A DeepSeek Harness plugin that permanently removes archived Sessions — DSH has no delete verb of its own — plus stale Harness scratch data. Every removal lands in a restorable trash first; project source files are never touched.
 
 - 仓库 / Repository: <https://github.com/flairamos/dsh-session-del>
-- 包名 / Package: `dsh-plugin-session-cleanup`
+- 包名 / Package: `dsh-plugin-session-del`
 - 许可证 / License: MIT
 
 ## 安装 / Install
@@ -22,7 +22,7 @@ A DeepSeek Harness plugin that permanently removes archived Sessions — DSH has
 
 > **网络提示**：安装前 Harness 会用 5 秒超时做一次 GitHub 连通性预检。国内网络对 github.com 的连接时常被重置，若提示 `connection to github.com timed out`，直接重试即可；git 侧的重试通常能成功。
 
-卸载：在插件管理里移除 `dsh-plugin-session-cleanup` 这个 bundle。
+卸载：在插件管理里移除 `dsh-plugin-session-del` 这个 bundle。
 
 ## 界面 / What you get
 
@@ -43,7 +43,7 @@ A DeepSeek Harness plugin that permanently removes archived Sessions — DSH has
 特殊情况：
 
 - **文件已经不在、只剩归档登记**：不产生隔离批次，只清掉登记，结果里记为 `cleaned`。设置页会把这类行标成「文件已不在」。
-- **拒绝删除**：会话没有归档（API 层可用 `requireArchived: false` 关闭），或会话正在运行（`agent.status === 'running'`）。
+- **拒绝删除**：会话没有归档（API 层可用 `requireArchived: false` 关闭），或会话正在运行（`agent.status === 'running'`），或后代链超过安全上限（`descendant-limit`）。
 - **行立刻消失**：删除/恢复成功后，浏览器半先 `ctx.get('sessions').refresh()` 重新拉取列表，再让 Host 广播 `api-session/removed`。见下节。
 
 ## 为什么驻留内存的会话也能消失 / Why a resident Session still leaves the list
@@ -61,7 +61,7 @@ A DeepSeek Harness plugin that permanently removes archived Sessions — DSH has
 
 ## 诊断 / Diagnostics
 
-`POST /dsh-session-cleanup/rpc`：
+`POST /dsh-session-del/rpc`：
 
 - `{"action":"probe"}`：返回各层当前看到的会话——`sessionPersistence`、`sessionQuery`（含 `live`/`persisted`）、内存 Session 表、Agent 列表。
 - `{"action":"replayRemovals"}`：重新广播所有隔离区会话的移除事件，返回本次广播了几个身份。
@@ -69,7 +69,7 @@ A DeepSeek Harness plugin that permanently removes archived Sessions — DSH has
 ## 隔离区 / Trash
 
 ```
-~/.dsh/trash/session-cleanup/<批次时间戳>/
+~/.dsh/trash/session-del/<批次时间戳>/
 ├── manifest.json        # 恢复所需的原始路径与归属
 ├── sessions/<session-id>/session.v4.jsonl.zstd
 ├── projcache/<session-id>.json
@@ -77,7 +77,7 @@ A DeepSeek Harness plugin that permanently removes archived Sessions — DSH has
 ```
 
 - **恢复**：把文件搬回原处，重新挂回原 Workspace（含原位置），并恢复归档状态。
-- **清空隔离区**：`rm -rf` 整个 `trash/session-cleanup`，此操作不可撤销。
+- **清空隔离区**：`rm -rf` 整个 `trash/session-del`，此操作不可撤销。
 
 ## 临时文件的范围 / Scratch-file scope
 
@@ -91,7 +91,7 @@ A DeepSeek Harness plugin that permanently removes archived Sessions — DSH has
 
 ## 实现要点 / How it is wired
 
-- Host 半在 `ctx.webServer` 上注册一条同源 JSON 路由 `POST /dsh-session-cleanup/rpc`，随插件装卸而生效；请求必须带 `x-dsh-cleanup: 1` 头，跨站请求因此被 CORS 预检挡掉。
+- Host 半在 `ctx.webServer` 上注册一条同源 JSON 路由 `POST /dsh-session-del/rpc`，随插件装卸而生效；请求必须带 `x-dsh-cleanup: 1` 头，跨站请求因此被 CORS 预检挡掉。
 - 所有写操作串行执行（一个队列），读操作可并发。
 - 根目录不是写死的：优先从 `sessionPersistence` 的快照路径反推 `~/.dsh`，其次 `DSH_PROFILE_DIR`、`DSH_HOME`、`~/.dsh`。
 - 迁移用 `rename`，跨卷时退化为复制后删除。

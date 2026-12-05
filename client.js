@@ -1,5 +1,5 @@
 /**
- * Browser half of the session-cleanup bundle.
+ * Browser half of the session-del bundle.
  *
  * Two seats: one page in Settings that owns the whole inventory, and one row in
  * the Session action menu for deleting a single archived Session. Both call the
@@ -7,13 +7,13 @@
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-plugin-session-cleanup',
+  id: 'dsh-plugin-session-del',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const { useCallback, useEffect, useMemo, useState } = React
 
-    const RPC_PATH = '/dsh-session-cleanup/rpc'
+    const RPC_PATH = '/dsh-session-del/rpc'
 
     // Translated through `ctx.locale` when the page has it; the English table is
     // also the runtime fallback, so an unknown locale shows real words, not keys.
@@ -27,6 +27,7 @@ window.__ModuleLoader__.load({
         selectAll: 'Select all',
         deleteSelected: 'Move to trash',
         confirmDeleteText: 'Move the selected Sessions to the trash? The project files stay untouched.',
+        skippedLabel: 'skipped',
         confirm: 'Confirm',
         cancel: 'Cancel',
         trashHeading: 'Trash',
@@ -38,6 +39,7 @@ window.__ModuleLoader__.load({
         tempHintText: 'Harness scratch directories in the OS temp folder that no process touched for a while.',
         tempEmpty: 'Nothing stale was found.',
         purgeTemp: 'Move to trash',
+        purgeConfirm: count => `${count} scratch directories moved to the trash? This cannot be undone.`,
         refresh: 'Refresh',
         loading: 'Reading disk…',
         sessionWord: 'Session(s)',
@@ -68,6 +70,7 @@ window.__ModuleLoader__.load({
         selectAll: '全选',
         deleteSelected: '移入隔离区',
         confirmDeleteText: '将所选会话移入隔离区？项目文件不会被动到。',
+        skippedLabel: '已跳过',
         confirm: '确认',
         cancel: '取消',
         trashHeading: '隔离区',
@@ -79,6 +82,7 @@ window.__ModuleLoader__.load({
         tempHintText: '系统临时目录里长时间未被任何进程改动的 Harness 临时目录。',
         tempEmpty: '没有发现可清理的临时目录。',
         purgeTemp: '移入隔离区',
+        purgeConfirm: count => `${count} 临时目录移入隔离区？此操作不可撤销。`,
         refresh: '刷新',
         loading: '正在读取磁盘…',
         sessionWord: '个会话',
@@ -128,7 +132,7 @@ window.__ModuleLoader__.load({
     }
 
     const FALLBACK = DICTIONARIES.en
-    const COMPOSED = new Set(['confirmDelete', 'sessionsUnit', 'itemsUnit', 'tempHint'])
+    const COMPOSED = new Set(['confirmDelete', 'sessionsUnit', 'itemsUnit', 'tempHint', 'skippedSummary', 'purgeConfirm'])
 
     function createTranslator(ctx) {
       let bound
@@ -138,15 +142,10 @@ window.__ModuleLoader__.load({
           if (typeof locale.register === 'function') {
             try {
               ctx.effect(() => {
-                try {
-                  return locale.register('session-cleanup', DICTIONARIES)
-                } catch {
-                  // Plain-JS namespaces may need the per-locale form.
-                }
                 const disposers = []
-                for (const [id, dict] of Object.entries(DICTIONARIES)) {
+                for (const [localeId, dict] of Object.entries(DICTIONARIES)) {
                   try {
-                    const dispose = locale.register('session-cleanup', id, dict)
+                    const dispose = locale.register('session-del', localeId, dict)
                     if (typeof dispose === 'function') disposers.push(dispose)
                   } catch {
                     // A locale the runtime refuses simply stays on English.
@@ -166,7 +165,7 @@ window.__ModuleLoader__.load({
               // Registration is optional: the English table below still renders.
             }
           }
-          if (typeof locale.bind === 'function') bound = locale.bind('session-cleanup')
+          if (typeof locale.bind === 'function') bound = locale.bind('session-del')
         }
       } catch {
         bound = undefined
@@ -191,6 +190,11 @@ window.__ModuleLoader__.load({
       t.sessionsUnit = count => `${count} ${read('sessionWord')}`
       t.itemsUnit = count => `${count} ${read('itemWord')}`
       t.tempHint = hours => `${read('tempHintText')} (${hours} h)`
+      t.skippedSummary = skipped => {
+        const items = (skipped ?? []).filter(s => s?.code)
+        if (items.length === 0) return ''
+        return `(${items.length} ${read('skippedLabel')}): ${items.map(s => skipText(t, s)).join('; ')}`
+      }
       return t
     }
 
@@ -360,19 +364,20 @@ window.__ModuleLoader__.load({
               const removed = (result?.deleted?.length ?? 0) + (result?.cleaned?.length ?? 0)
               if (removed === 0) return t.done
               if ((result?.deleted?.length ?? 0) === 0) return t.cleaned
-              return t.done
+              const skippedMsg = t.skippedSummary(result?.skipped)
+              return skippedMsg ? `${t.done}${skippedMsg}` : t.done
             },
             { refresh: false },
           )
           return
         }
         if (pendingAction.kind === 'empty') {
-          perform(() => rpc('emptyTrash'), t.done)
+          perform(() => rpc('emptyTrash'), t.done, { refresh: false })
           return
         }
         if (pendingAction.kind === 'temp') {
           const names = pendingAction.names
-          perform(() => rpc('purgeTemp', { names }), t.done)
+          perform(() => rpc('purgeTemp', { names }), t.done, { refresh: false })
         }
       }
 
@@ -475,7 +480,7 @@ window.__ModuleLoader__.load({
           ),
           h('p', { style: styles.hint }, t.tempHint(state?.tempAgeHours ?? 12)),
           pendingAction?.kind === 'temp' ? h('div', { style: styles.confirmBar },
-            h('span', null, t.confirmDelete(pendingAction.names.length)),
+            h('span', null, t.purgeConfirm(pendingAction.names.length)),
             h(Button, { variant: 'primary', onClick: confirmPending, disabled: busy }, t.confirm),
             h(Button, { onClick: () => setPendingAction(null), disabled: busy }, t.cancel),
           ) : null,
@@ -618,14 +623,14 @@ window.__ModuleLoader__.load({
 
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
-          id: 'session-cleanup',
+          id: 'session-del',
           order: 16,
           label: () => dictionary.nav,
         }, props => h(CleanupPage, { ...props, dictionary, refreshSessions })))
 
         ctx.slots.inject('sidebar.workspaces.session.menu.item', () => ctx.slots.register({
           name: 'sidebar.workspaces.session.menu.item',
-          id: 'session-cleanup-delete',
+          id: 'session-del-delete',
           order: 90,
           label: () => dictionary.menuDelete,
         }, props => {

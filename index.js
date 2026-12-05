@@ -1,5 +1,5 @@
 /**
- * Host half of the session-cleanup bundle.
+ * Host half of the session-del bundle.
  *
  * DSH has no delete verb for a Session, so this plugin removes one the only way
  * that keeps every durable invariant: it detaches the Session from its Workspace,
@@ -16,9 +16,9 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 
 /** Same-origin JSON endpoint the Client half calls. */
-const ROUTE_PATH = '/dsh-session-cleanup/rpc'
+const ROUTE_PATH = '/dsh-session-del/rpc'
 /** Subdirectory of `<home>/trash` this plugin owns. */
-const TRASH_KEY = 'session-cleanup'
+const TRASH_KEY = 'session-del'
 /** Scratch directories the Harness creates under the OS temp directory. */
 const TEMP_PREFIX = /^dsh-(?:spill|workspace-changes|subprocess)-/
 /** Scratch data younger than this stays untouched: a live process may hold it. */
@@ -262,6 +262,7 @@ function createRuntime(ctx) {
       tempAgeHours: Math.round(TEMP_AGE_MS / 3_600_000),
       leftovers: await leftoverSessions(),
     }
+    for (const { id } of leftovers ?? []) retired.add(id)
   }
 
   /**
@@ -304,6 +305,9 @@ function createRuntime(ctx) {
           pending.push(child)
         }
       }
+      if (visited >= MAX_DESCENDANTS && pending.length > 0) {
+        skipped.push({ id, code: 'descendant-limit', reason: `Descendant chain exceeded the safety limit (${MAX_DESCENDANTS}) and was not fully processed.` })
+      }
     }
     if (targets.length === 0) return { deleted: [], skipped }
 
@@ -322,7 +326,6 @@ function createRuntime(ctx) {
     const manifest = { version: 1, kind: 'sessions', batchId, createdAt: new Date().toISOString(), entries: [] }
     const deleted = []
     const cleaned = []
-    const resident = []
     const sessions = ctx.get('sessions')
 
     for (const id of removable) {
@@ -342,7 +345,7 @@ function createRuntime(ctx) {
       }
 
       try {
-        if (sessions?.get?.(id) !== undefined) resident.push(id)
+        sessions?.get?.(id)
       } catch {
         // A missing Session store only costs the restart notice.
       }
@@ -401,7 +404,6 @@ function createRuntime(ctx) {
       deleted,
       cleaned,
       skipped,
-      resident,
     }
   }
 
