@@ -39,13 +39,13 @@ window.__ModuleLoader__.load({
         tempHintText: 'Harness scratch directories in the OS temp folder that no process touched for a while.',
         tempEmpty: 'Nothing stale was found.',
         purgeTemp: 'Move to trash',
-        purgeConfirm: count => `${count} scratch directories moved to the trash? This cannot be undone.`,
+        purgeConfirm: count => `Move ${count} scratch directories to the trash? You can restore them later.`,
         refresh: 'Refresh',
         loading: 'Reading disk…',
         sessionWord: 'Session(s)',
         itemWord: 'item(s)',
-        menuDelete: 'Permanently delete',
-        deleting: 'Deleting…',
+        menuDelete: 'Move to trash',
+        deleting: 'Moving…',
         failed: 'Failed',
         done: 'Done.',
         roots: 'Locations',
@@ -56,10 +56,32 @@ window.__ModuleLoader__.load({
         leftoversRemove: 'Remove from the list',
         reasonNotArchived: 'This Session is not archived, so it stays.',
         reasonRunning: 'This Session is running; stop it first.',
-        reasonArchiveRecord: 'The archive record could not be cleared; the files were still removed.',
+        reasonArchiveRecord: 'The archive record could not be cleared, so the change was rolled back.',
         reasonNoSelection: 'Select at least one Session to delete.',
         reasonInvalidBatch: 'That trash batch id is not valid.',
         errorUnknown: 'The operation failed.',
+        nothingChanged: 'Nothing was removed.',
+        restoreIncomplete: 'Some items could not be restored and remain in the trash.',
+        restoreInvalidEntry: 'invalid manifest entry',
+        restoreConflict: 'both the trash copy and the original path exist',
+        restoreMissing: 'missing from both the trash and the original path',
+        restoreMoveFailed: 'moving the files back failed',
+        refreshFailed: 'The operation finished, but refreshing the page state failed.',
+        trashCorrupt: 'Unreadable trash batch',
+        trashPartial: 'Partially restored batch',
+        trashIncomplete: 'Incomplete batch',
+        warningsLabel: 'warnings',
+        warnWorkspaceMissing: 'The original Workspace no longer exists.',
+        warnReattach: 'The Session could not be reattached to its Workspace.',
+        warnRearchive: 'The Session was restored but its archive flag could not be restored.',
+        warnPositionLost: 'The original list position was lost.',
+        warnUnknown: 'A non-fatal warning was reported.',
+        reasonBusy: 'Another cleanup operation is still running. Try again.',
+        reasonInvalidManifest: 'The trash manifest is missing or malformed; nothing was restored.',
+        reasonRollbackIncomplete: 'The operation failed and rollback was incomplete. Check the Trash for a recoverable batch.',
+        reasonDescendantLimit: 'The descendant chain exceeded the safety limit, so this Session was not touched.',
+        reasonDeleteFailed: 'The deletion failed and was rolled back.',
+        reasonRegistryUnavailable: 'The Workspace registry is unavailable; nothing was changed.',
       },
       zh: {
         nav: '存储清理',
@@ -82,13 +104,13 @@ window.__ModuleLoader__.load({
         tempHintText: '系统临时目录里长时间未被任何进程改动的 Harness 临时目录。',
         tempEmpty: '没有发现可清理的临时目录。',
         purgeTemp: '移入隔离区',
-        purgeConfirm: count => `${count} 临时目录移入隔离区？此操作不可撤销。`,
+        purgeConfirm: count => `将 ${count} 个临时目录移入隔离区？之后仍可恢复。`,
         refresh: '刷新',
         loading: '正在读取磁盘…',
         sessionWord: '个会话',
         itemWord: '项',
-        menuDelete: '永久删除',
-        deleting: '删除中…',
+        menuDelete: '移入隔离区',
+        deleting: '移入隔离区中…',
         failed: '失败',
         done: '已完成。',
         roots: '位置',
@@ -99,10 +121,32 @@ window.__ModuleLoader__.load({
         leftoversRemove: '从列表移除',
         reasonNotArchived: '该会话没有归档，因此保持原样。',
         reasonRunning: '该会话正在运行，请先停止。',
-        reasonArchiveRecord: '归档登记未能清除，但文件已经移入隔离区。',
+        reasonArchiveRecord: '归档登记未能清除，操作已回滚。',
         reasonNoSelection: '请至少选择一个要删除的会话。',
         reasonInvalidBatch: '隔离批次 id 无效。',
         errorUnknown: '操作失败。',
+        nothingChanged: '没有移除任何内容。',
+        restoreIncomplete: '部分内容无法恢复，仍保留在隔离区。',
+        restoreInvalidEntry: '隔离清单条目无效',
+        restoreConflict: '隔离区副本与原路径同时存在',
+        restoreMissing: '隔离区与原路径都找不到文件',
+        restoreMoveFailed: '文件移回失败',
+        refreshFailed: '操作已完成，但刷新页面状态失败。',
+        trashCorrupt: '无法读取的隔离批次',
+        trashPartial: '部分已恢复的批次',
+        trashIncomplete: '未完成的批次',
+        warningsLabel: '条警告',
+        warnWorkspaceMissing: '原工作区已不存在。',
+        warnReattach: '会话无法重新挂回原工作区。',
+        warnRearchive: '会话已恢复，但归档状态未能恢复。',
+        warnPositionLost: '原列表位置未能恢复。',
+        warnUnknown: '存在未影响操作完成的警告。',
+        reasonBusy: '另一个清理操作仍在进行，请稍后重试。',
+        reasonInvalidManifest: '隔离清单缺失或损坏，未恢复任何内容。',
+        reasonRollbackIncomplete: '操作失败且回滚未完成，请在隔离区中恢复对应批次。',
+        reasonDescendantLimit: '后代链超过安全上限，该会话未被处理。',
+        reasonDeleteFailed: '删除失败，已回滚。',
+        reasonRegistryUnavailable: '工作区注册表不可用，未做任何更改。',
       },
     }
 
@@ -136,41 +180,61 @@ window.__ModuleLoader__.load({
 
     function createTranslator(ctx) {
       let bound
-      try {
-        const locale = ctx.get('locale')
-        if (locale !== undefined) {
-          if (typeof locale.register === 'function') {
-            try {
-              ctx.effect(() => {
-                const disposers = []
-                for (const [localeId, dict] of Object.entries(DICTIONARIES)) {
-                  try {
-                    const dispose = locale.register('session-del', localeId, dict)
-                    if (typeof dispose === 'function') disposers.push(dispose)
-                  } catch {
-                    // A locale the runtime refuses simply stays on English.
-                  }
+      let registered = false
+
+      const bindLocale = () => {
+        let locale
+        try {
+          locale = ctx.get('locale')
+        } catch {
+          return
+        }
+        if (locale === undefined) return
+        if (!registered && typeof locale.register === 'function') {
+          registered = true
+          const registerAll = () => {
+            const disposers = []
+            for (const [localeId, dict] of Object.entries(DICTIONARIES)) {
+              try {
+                const dispose = locale.register('session-del', localeId, dict)
+                if (typeof dispose === 'function') disposers.push(dispose)
+              } catch {
+                // A locale the runtime refuses simply stays on English.
+              }
+            }
+            return () => {
+              for (const dispose of disposers) {
+                try {
+                  dispose()
+                } catch {
+                  // Already gone.
                 }
-                return () => {
-                  for (const dispose of disposers) {
-                    try {
-                      dispose()
-                    } catch {
-                      // Already gone.
-                    }
-                  }
-                }
-              })
-            } catch {
-              // Registration is optional: the English table below still renders.
+              }
             }
           }
-          if (typeof locale.bind === 'function') bound = locale.bind('session-del')
+          try {
+            if (typeof ctx.effect === 'function') ctx.effect(registerAll)
+            else registerAll()
+          } catch {
+            // Registration is optional: the English table below still renders.
+          }
         }
-      } catch {
-        bound = undefined
+        if (bound === undefined && typeof locale.bind === 'function') {
+          try {
+            bound = locale.bind('session-del')
+          } catch {
+            // Stay on the fallback table.
+          }
+        }
       }
+
+      bindLocale()
       const read = (key) => {
+        if (bound === undefined) {
+          // A late locale service or a runtime without eager services can still
+          // start translating as soon as the service is reachable.
+          bindLocale()
+        }
         if (bound !== undefined) {
           try {
             const value = bound(key)
@@ -207,9 +271,59 @@ window.__ModuleLoader__.load({
           return t.reasonRunning
         case 'archive-record':
           return t.reasonArchiveRecord
+        case 'delete-failed':
+          return t.reasonDeleteFailed
+        case 'rollback-incomplete':
+          return t.reasonRollbackIncomplete
+        case 'descendant-limit':
+          return t.reasonDescendantLimit
         default:
-          return skipped?.reason ?? t.errorUnknown
+          return typeof skipped?.code === 'string' ? `${t.errorUnknown} (${skipped.code})` : t.errorUnknown
       }
+    }
+
+    /** Localized text for one non-fatal restore warning. */
+    function warningText(t, warning) {
+      switch (warning?.code) {
+        case 'workspace-missing':
+          return t.warnWorkspaceMissing
+        case 'reattach':
+          return t.warnReattach
+        case 'rearchive':
+          return t.warnRearchive
+        case 'position-lost':
+        case 'position':
+          return t.warnPositionLost
+        case undefined:
+          return t.warnUnknown
+        default:
+          return `${t.warnUnknown} (${warning.code})`
+      }
+    }
+
+    /** Localized text for one restore failure entry. */
+    function restoreFailureText(t, failure) {
+      switch (failure?.code) {
+        case 'invalid-entry':
+          return t.restoreInvalidEntry
+        case 'restore-conflict':
+          return t.restoreConflict
+        case 'restore-missing':
+          return t.restoreMissing
+        case undefined:
+          return t.restoreMoveFailed
+        default:
+          return failure.code === 'restore-failed'
+            ? t.restoreMoveFailed
+            : `${t.restoreMoveFailed} (${failure.code})`
+      }
+    }
+
+    /** Short suffix for non-fatal warnings returned by a successful RPC. */
+    function warningSummary(t, value) {
+      const warnings = Array.isArray(value?.warnings) ? value.warnings : []
+      if (warnings.length === 0) return ''
+      return ` (${warnings.length} ${t.warningsLabel}: ${warnings.map(item => warningText(t, item)).join('; ')})`
     }
 
     /** Localized text for one failed request. */
@@ -219,8 +333,24 @@ window.__ModuleLoader__.load({
           return t.reasonNoSelection
         case 'invalid-batch':
           return t.reasonInvalidBatch
+        case 'invalid-manifest':
+          return t.reasonInvalidManifest
+        case 'busy':
+          return t.reasonBusy
+        case 'rollback-incomplete':
+          return t.reasonRollbackIncomplete
+        case 'not-archived':
+          return t.reasonNotArchived
+        case 'running':
+          return t.reasonRunning
+        case 'archive-record':
+          return t.reasonArchiveRecord
+        case 'delete-failed':
+          return t.reasonDeleteFailed
+        case 'registry-unavailable':
+          return t.reasonRegistryUnavailable
         default:
-          return String(failure?.message ?? failure)
+          return typeof failure?.code === 'string' ? `${t.errorUnknown} (${failure.code})` : t.errorUnknown
       }
     }
 
@@ -245,6 +375,18 @@ window.__ModuleLoader__.load({
       } catch {
         return fallback
       }
+    }
+
+    function trashTitle(t, batch) {
+      if (batch.corrupt === true) return `${t.trashCorrupt} · ${batch.batchId}`
+      const base = batch.kind === 'temp'
+        ? `${t.tempHeading} · ${t.itemsUnit((batch.temp ?? []).length)}`
+        : `${t.sessionsUnit((batch.sessions ?? []).length)}`
+      if (batch.phase === 'partial') return `${t.trashPartial} · ${base}`
+      if (batch.phase === 'deleting' || batch.phase === 'moving' || batch.phase === 'rollback-failed') {
+        return `${t.trashIncomplete} · ${base}`
+      }
+      return base
     }
 
     const styles = {
@@ -303,16 +445,23 @@ window.__ModuleLoader__.load({
       const [selected, setSelected] = useState([])
       const [pendingAction, setPendingAction] = useState(null)
 
-      const refresh = useCallback(async () => {
+      const loadState = useCallback(async () => {
         try {
           const next = await rpc('state')
           setState(next)
           setSelected(previous => previous.filter(id => (next.archived ?? []).some(row => row.id === id)))
-          setError('')
+          return ''
         } catch (failure) {
-          setError(failureText(t, failure))
+          return failureText(t, failure)
         }
       }, [t])
+
+      const refresh = useCallback(async () => {
+        const failure = await loadState()
+        if (failure !== '') setError(failure)
+        else setError('')
+        return failure
+      }, [loadState])
 
       useEffect(() => {
         refresh()
@@ -324,9 +473,23 @@ window.__ModuleLoader__.load({
         setNotice('')
         try {
           const value = await task()
-          await refresh()
-          if (typeof refreshSessions === 'function') await refreshSessions(options)
-          setNotice(typeof message === 'function' ? message(value) : (message ?? t.done))
+          // The mutation already succeeded; a failed state refresh must not be
+          // mistaken for a failed deletion or restore.
+          const stateFailure = await loadState()
+          if (typeof refreshSessions === 'function') {
+            try {
+              await refreshSessions(options)
+            } catch {
+              // The Host announcements still drop the rows they can.
+            }
+          }
+          const raw = typeof message === 'function' ? message(value) : { text: message ?? t.done }
+          const outcome = typeof raw === 'string' ? { text: raw } : (raw ?? { text: t.done })
+          const errors = []
+          if (stateFailure !== '') errors.push(`${t.refreshFailed} (${stateFailure})`)
+          if (outcome.error === true) errors.push(outcome.text ?? t.errorUnknown)
+          else if (typeof outcome.text === 'string' && outcome.text !== '') setNotice(outcome.text)
+          if (errors.length > 0) setError(errors.join(' '))
           return value
         } catch (failure) {
           setError(failureText(t, failure))
@@ -335,7 +498,7 @@ window.__ModuleLoader__.load({
           setBusy(false)
           setPendingAction(null)
         }
-      }, [refresh, refreshSessions, t])
+      }, [loadState, refreshSessions, t])
 
       const archived = state?.archived ?? []
       const trash = state?.trash ?? []
@@ -359,25 +522,47 @@ window.__ModuleLoader__.load({
         if (pendingAction.kind === 'delete') {
           const ids = pendingAction.ids
           perform(
-            () => rpc('deleteSessions', { ids, requireArchived: true }),
+            () => rpc('deleteSessions', { ids }),
             result => {
-              const removed = (result?.deleted?.length ?? 0) + (result?.cleaned?.length ?? 0)
-              if (removed === 0) return t.done
-              if ((result?.deleted?.length ?? 0) === 0) return t.cleaned
+              const deletedCount = result?.deleted?.length ?? 0
+              const cleanedCount = result?.cleaned?.length ?? 0
+              const removed = deletedCount + cleanedCount
               const skippedMsg = t.skippedSummary(result?.skipped)
-              return skippedMsg ? `${t.done}${skippedMsg}` : t.done
+              let text
+              if (removed === 0) {
+                text = skippedMsg ? `${t.nothingChanged} ${skippedMsg}` : t.nothingChanged
+              } else {
+                const base = deletedCount === 0 ? t.cleaned : t.done
+                text = skippedMsg ? `${base} ${skippedMsg}` : base
+              }
+              text += warningSummary(t, result)
+              return { text, error: removed === 0 }
             },
             { refresh: false },
           )
           return
         }
         if (pendingAction.kind === 'empty') {
-          perform(() => rpc('emptyTrash'), t.done, { refresh: false })
+          perform(() => rpc('emptyTrash'), result => {
+            const count = result?.batches ?? 0
+            if (count === 0) return { text: t.nothingChanged, error: true }
+            return { text: `${t.done} (${t.itemsUnit(count)})` }
+          }, { refresh: false })
           return
         }
         if (pendingAction.kind === 'temp') {
           const names = pendingAction.names
-          perform(() => rpc('purgeTemp', { names }), t.done, { refresh: false })
+          perform(
+            () => rpc('purgeTemp', { names }),
+            result => {
+              const moved = result?.moved?.length ?? 0
+              if (moved === 0) {
+                return { text: `${t.nothingChanged}${warningSummary(t, result)}`, error: true }
+              }
+              return { text: `${t.done}${warningSummary(t, result)}` }
+            },
+            { refresh: false },
+          )
         }
       }
 
@@ -451,18 +636,28 @@ window.__ModuleLoader__.load({
             ? h('p', { style: styles.empty }, t.trashEmpty)
             : trash.map(batch => h('div', { key: batch.batchId, style: styles.row },
               h('span', { style: styles.rowMain },
-                h('span', { style: styles.rowTitle },
-                  batch.kind === 'temp'
-                    ? `${t.tempHeading} · ${t.itemsUnit(batch.temp.length)}`
-                    : `${t.sessionsUnit(batch.sessions.length)}`),
+                h('span', { style: styles.rowTitle }, trashTitle(t, batch)),
                 h('span', { style: styles.rowMeta },
                   (batch.sessions ?? []).map(entry => entry.id).concat((batch.temp ?? []).map(entry => entry.name)).join(', ')),
                 h('span', { style: styles.rowMeta },
                   [formatTime(batch.createdAt, batch.batchId), formatBytes(batch.bytes)].join(' · ')),
               ),
-              h(Button, {
+              batch.corrupt === true ? null : h(Button, {
                 variant: 'small',
-                onClick: () => perform(() => rpc('restore', { batchId: batch.batchId }), t.done),
+                onClick: () => perform(
+                  () => rpc('restore', { batchId: batch.batchId }),
+                  result => {
+                    const failed = Array.isArray(result?.failed) ? result.failed : []
+                    const suffix = warningSummary(t, result)
+                    if (failed.length > 0) {
+                      return {
+                        text: `${t.restoreIncomplete} ${failed.map(item => `${item.id}: ${restoreFailureText(t, item)}`).join('; ')}${suffix}`,
+                        error: true,
+                      }
+                    }
+                    return { text: `${t.done}${suffix}` }
+                  },
+                ),
                 disabled: busy,
               }, t.restore),
             )),
@@ -502,8 +697,8 @@ window.__ModuleLoader__.load({
             h(Button, {
               variant: 'primary',
               onClick: () => perform(
-                () => rpc('announceRemoved', { ids: leftovers.map(row => row.id) }),
-                t.done,
+                () => rpc('announceRemoved', {}),
+                result => `${t.done} (${result?.announced ?? 0})`,
                 { refresh: false },
               ),
               disabled: busy,
@@ -549,15 +744,30 @@ window.__ModuleLoader__.load({
         event?.preventDefault?.()
         event?.stopPropagation?.()
         if (busy || typeof sessionId !== 'string' || sessionId === '') return
+        if (typeof window.confirm === 'function' && !window.confirm(t.confirmDeleteText)) return
         setBusy(true)
         setFailure('')
         try {
-          const result = await rpc('deleteSessions', { ids: [sessionId], requireArchived: true })
+          const result = await rpc('deleteSessions', { ids: [sessionId] })
           // No list pull here: the Host announced the removal, and re-listing a
           // resident Session would bring the row straight back.
-          if (typeof refreshSessions === 'function') await refreshSessions({ refresh: false })
-          const skipped = Array.isArray(result?.skipped) && result.skipped.length > 0 ? result.skipped[0] : undefined
-          if (skipped !== undefined) setFailure(skipText(t, skipped))
+          if (typeof refreshSessions === 'function') {
+            try {
+              await refreshSessions({ refresh: false })
+            } catch {
+              // The deletion already succeeded; a refresh hiccup is not a failure.
+            }
+          }
+          const skipped = Array.isArray(result?.skipped) ? result.skipped : []
+          const removed = (result?.deleted?.length ?? 0) + (result?.cleaned?.length ?? 0)
+          if (removed === 0) {
+            const reason = skipped.length > 0
+              ? skipped.map(item => skipText(t, item)).join('; ')
+              : t.nothingChanged
+            setFailure(reason)
+          } else if (skipped.length > 0) {
+            setFailure(skipped.map(item => skipText(t, item)).join('; '))
+          }
         } catch (error) {
           setFailure(failureText(t, error))
         } finally {
@@ -566,14 +776,17 @@ window.__ModuleLoader__.load({
       }, [busy, refreshSessions, sessionId, t])
       if (Array.isArray(archivedIds) && !archivedIds.includes(sessionId)) return null
 
-      const label = busy ? t.deleting : (failure !== '' ? `${t.failed}: ${failure}` : t.menuDelete)
+      const label = busy
+        ? t.deleting
+        : (failure !== '' ? `${t.failed}: ${failure}` : t.menuDelete)
+      const title = failure !== '' ? failure : t.menuDelete
 
       return h('button', {
         type: 'button',
         role: 'menuitem',
         onClick: remove,
         disabled: busy,
-        title: failure === '' ? t.menuDelete : failure,
+        title,
         style: {
           appearance: 'none',
           display: 'block',
@@ -593,7 +806,10 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots'],
+      // `locale` is async behind the desktop bridge; injecting it makes Cordis
+      // wait until it is provided, otherwise `ctx.get('locale')` ran too early
+      // and the UI stayed on the English fallback for the whole page lifetime.
+      inject: ['slots', 'locale'],
       apply(ctx) {
         const dictionary = createTranslator(ctx)
         // A deleted Session must not be pulled back: the Host already announced
